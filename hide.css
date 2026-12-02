@@ -1,3 +1,12 @@
 article[data-xcc-hidden] {
   display: none !important;
 }
+
+/* X 量的是貼文外層那圈 padding，只藏 article 會留 25px 空白。
+   外層收成 1px 而不是 0：虛擬列表量到 0 會當成還沒量到，改用估計高度，反而留出一整則的空白 */
+div:has(> article[data-xcc-hidden]) {
+  height: 1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+}

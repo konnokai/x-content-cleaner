@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Chrome MV3 擴充功能，只做一件事：隱藏 x.com 時間軸的廣告貼文。沒有 build、沒有依賴、沒有測試框架，改 `content.js` 就是成品。
+Chrome MV3 擴充功能，只做一件事：隱藏 x.com 時間軸的廣告貼文，popup 顯示開關和統計。沒有 build、沒有依賴、沒有測試框架。
 
 ## 驗證方式
 
@@ -11,7 +11,21 @@ node --check content.js
 node -e "require('./manifest.json')"
 ```
 
-要看到實際效果，用 chrome-devtools MCP 把 `content.js` 全文包成 `() => { ... }` 丟進 `evaluate_script`。`hide.css` 不會跟著載入，做視覺確認要另外插 `<style>article[data-xcc-hidden]{display:none!important}</style>`，不然貼文只會被標記、畫面不會變。
+要看到實際效果，用 chrome-devtools MCP 的 `evaluate_script` 直接跑檔案：`sourcePath` 指到 `content.js`、`format: "script"`，不用把內容複製進 prompt。
+
+content script 會讀 `chrome.storage`，直接注入前要先用 `evaluate_script` 補 stub，不然一啟動就爆：
+
+```js
+window.chrome.storage = {
+  local: { get: (d) => Promise.resolve({ ...d, enabled: true, hiddenTotal: 0 }), set: () => {} },
+  onChanged: { addListener: () => {} },
+};
+window.chrome.runtime.onMessage = { addListener: () => {} };
+```
+
+`hide.css` 不會跟著載入，做視覺確認要另外插 `<style>article[data-xcc-hidden]{display:none!important}</style>`。
+
+popup 也能當普通網頁驗版面：複製 `popup.html` 到暫存資料夾，在載入 `popup.js` 前塞 `chrome.storage`、`chrome.tabs`、`chrome.runtime` 的 mock，用 `file://` 開再截圖。真正的 API 只有擴充功能環境有。
 
 真廣告是限量的，等它出現可能要捲幾千 px。驗判定邏輯直接造節點比較快：塞一個 `<article>` 進 body，等兩個 `requestAnimationFrame`，看有沒有被加上 `data-xcc-hidden`。
 
@@ -35,17 +49,27 @@ node -e "require('./manifest.json')"
 
 貼文是 `<article>`，外層 `<li>` 由虛擬列表用 `transform: translateY()` 絕對定位。隱藏 `article`，**不要隱藏 `li`**：X 量到列高變 0 會自己重算位移，下一則會補上來，不會留空白。
 
+只藏 `article` 不夠：X 量的是它外面那圈有 12px padding 的 `div`，會留 25px 空白。`hide.css` 把外層收成 **1px**，不能收成 0：虛擬列表量到 0 會當成「還沒量到」，改用估計高度，反而留出一整則的空白（實測 767px）。
+
 廣告標籤跟著介面語言變。換語言後失效，把字串補進 `LABELS`；火箭圖示那條不吃文字，換語言仍有效。
 
 ## 設計約束
 
-- 不引入 bundler、依賴或檔案拆分。這是一支 70 行的 content script。
+- 不引入 bundler、依賴或檔案拆分。判定全在 `content.js`，popup 只有 HTML、CSS 和一支 JS。
 - 判定和隱藏分開：JS 只負責加 `data-xcc-hidden`，樣式只寫在 `hide.css`。
 - `run_at: document_start` 是刻意的：越早開始監看，廣告越沒機會先畫出來被看到。
 - `README.md` 是給使用者的安裝與判定說明，行為改了要一起改。
 
+## popup 與資料
+
+- `chrome.storage.local` 兩個 key：`enabled`（預設 `true`）、`hiddenTotal`（累計隱藏次數）。
+- 本頁數字是 popup 對 content script 發 `xcc:stats` 訊息拿的；分頁沒有 content script 就保持 `—`。
+- 開關只寫 storage，content script 的 `storage.onChanged` 自己停 / 開，popup 不直接碰頁面。
+- 版面照 x.com 的深色／淺色主題，色票寫在 `popup.css` 的變數裡。
+
 ## 已知限制
 
 - 貼文節點若被 X 回收重用，舊的 `data-xcc-hidden` 不會清掉，要重新整理頁面才恢復（`content.js` 有 `shortcut:` 註解）。
+- 累計次數算的是「隱藏事件」：關掉開關再打開，同一批廣告會再算一次。
 - 只處理時間軸 `<article>`。側欄推薦帳號、趨勢、通知頁的廣告都沒碰。
 - 只在 x.com 與 twitter.com 生效，`manifest.json` 的 `matches` 沒放其他網域。

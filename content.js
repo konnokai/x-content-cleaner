@@ -16,6 +16,11 @@
   const DISCLOSURE = /^(?:來自|来自) [\w-]+(?:\.[\w-]+)+ 的(?:廣告|广告)$|^Ad from [\w-]+(?:\.[\w-]+)+$/;
   const HEADER_ZONE = 90;
   const ATTR = 'data-xcc-hidden';
+  const store = chrome.storage.local;
+  let enabled = true;
+  let total = 0;
+  let sessionCount = 0;
+  let observer;
 
   const adReason = (article) => {
     // 版面量測很貴，等真的要比對位置才算；大部分貼文一次都讀不到
@@ -38,6 +43,7 @@
 
   // 先收集再隱藏：隱藏後 X 的虛擬列表會重算列高，邊掃邊改樣式會讓每個量測都觸發一次重排
   const scan = (roots) => {
+    if (!enabled) return;
     const ads = [];
     const seen = new Set();
     for (const root of roots) {
@@ -51,6 +57,11 @@
       }
     }
     for (const [article, reason] of ads) article.setAttribute(ATTR, reason);
+    if (ads.length) {
+      sessionCount += ads.length;
+      total += ads.length;
+      store.set({ hiddenTotal: total });
+    }
   };
 
   const rootsOf = (records) => {
@@ -66,9 +77,35 @@
     return [...roots];
   };
 
-  // shortcut: X 若日後重用貼文節點，舊的 data-xcc-hidden 不會被清掉，要重新整理頁面才會重判
-  new MutationObserver((records) => scan(rootsOf(records)))
-    .observe(document.documentElement, { childList: true, subtree: true });
+  const start = () => {
+    if (observer) return;
+    // shortcut: X 若日後重用貼文節點，舊的 data-xcc-hidden 不會被清掉，要重新整理頁面才會重判
+    observer = new MutationObserver((records) => scan(rootsOf(records)));
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    scan([document]);
+  };
 
-  scan([document]);
+  const stop = () => {
+    observer?.disconnect();
+    observer = undefined;
+    for (const el of document.querySelectorAll(`article[${ATTR}]`)) el.removeAttribute(ATTR);
+    sessionCount = 0;
+  };
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === 'xcc:stats') sendResponse({ session: sessionCount, enabled });
+  });
+
+  // popup 切換開關時不用重載頁面，這裡直接接手
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes.enabled) return;
+    enabled = changes.enabled.newValue;
+    if (enabled) start(); else stop();
+  });
+
+  store.get({ enabled: true, hiddenTotal: 0 }).then((saved) => {
+    enabled = saved.enabled;
+    total = saved.hiddenTotal;
+    if (enabled) start();
+  });
 })();

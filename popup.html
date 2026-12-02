@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <h1>X 內容清理</h1>
+      <span id="version" class="version"></span>
+    </header>
+
+    <label class="row">
+      <span>啟用隱藏</span>
+      <input type="checkbox" id="enabled" class="switch" role="switch" />
+    </label>
+
+    <div class="stats">
+      <div class="stat">
+        <b id="session">—</b>
+        <span>本頁</span>
+      </div>
+      <div class="stat">
+        <b id="total">0</b>
+        <span>累計</span>
+      </div>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
