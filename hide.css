@@ -1,0 +1,3 @@
+article[data-xcc-hidden] {
+  display: none !important;
+}

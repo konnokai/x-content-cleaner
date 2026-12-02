@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "X Content Cleaner",
+  "version": "1.0.0",
+  "description": "自動隱藏 X 上的推廣與廣告貼文。",
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://x.com/*", "https://twitter.com/*"],
+      "js": ["content.js"],
+      "css": ["hide.css"],
+      "run_at": "document_start"
+    }
+  ]
+}
